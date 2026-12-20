@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>妙手美国订单区域标注</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    width: 380px;
+    margin: 0;
+    background: #ffffff;
+    color: #1f2328;
+    font-family: "Microsoft YaHei", "PingFang SC", -apple-system, "Segoe UI", Arial, sans-serif;
+    font-size: 13px;
+  }
+
+  /* ===== 顶部标题 ===== */
+  .pop-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    background: linear-gradient(135deg, #0f8a7b 0%, #14a795 100%);
+    color: #ffffff;
+  }
+  .pop-logo {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    background: #ffffff;
+    color: #0f8a7b;
+    font-weight: 700;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    letter-spacing: 0.5px;
+    flex: 0 0 auto;
+  }
+  .pop-title { font-size: 14px; font-weight: 700; line-height: 1.3; }
+  .pop-sub { font-size: 11px; opacity: 0.9; margin-top: 2px; }
+
+  /* ===== 提示条 ===== */
+  .pop-notice {
+    margin: 8px 12px 0;
+    padding: 7px 10px;
+    background: #fff8e1;
+    border: 1px solid #f0d58c;
+    border-radius: 6px;
+    color: #7a5a00;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  /* ===== 操作区 ===== */
+  .pop-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px 4px;
+  }
+  .pop-btn {
+    flex: 1;
+    height: 34px;
+    border: none;
+    border-radius: 6px;
+    background: #0f8a7b;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .pop-btn:hover { background: #0c7568; }
+  .pop-btn:active { background: #0a655a; }
+  .pop-btn:disabled { opacity: 0.6; cursor: default; }
+
+  .pop-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    font-size: 12px;
+    color: #303030;
+  }
+  .pop-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .pop-switch-track {
+    position: relative;
+    width: 32px;
+    height: 18px;
+    border-radius: 9px;
+    background: #c9ced6;
+    transition: background 0.15s;
+    flex: 0 0 auto;
+  }
+  .pop-switch-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform 0.15s;
+  }
+  .pop-switch input:checked + .pop-switch-track { background: #0f8a7b; }
+  .pop-switch input:checked + .pop-switch-track .pop-switch-thumb { transform: translateX(14px); }
+  .pop-switch input:focus-visible + .pop-switch-track { outline: 2px solid #7fd1c6; outline-offset: 2px; }
+  .pop-switch-label em { font-style: normal; font-weight: 700; color: #8c959f; }
+  .pop-switch-label em.is-on { color: #0f8a7b; }
+
+  /* ===== 统计卡片 ===== */
+  .pop-stats {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+    padding: 8px 12px 4px;
+  }
+  .pop-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 6px 2px 5px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+  }
+  .pop-stat-num { font-size: 18px; font-weight: 700; line-height: 1.2; }
+  .pop-stat-lbl { font-size: 11px; margin-top: 2px; color: #57606a; }
+  .pop-stat--total { background: #f6f8fa; border-color: #e4e8ee; }
+  .pop-stat--total .pop-stat-num { color: #1f2328; }
+  .pop-stat--east { background: #e8f0fe; border-color: #a8c7fa; }
+  .pop-stat--east .pop-stat-num { color: #0b57d0; }
+  .pop-stat--central { background: #e6f4ea; border-color: #a8dab5; }
+  .pop-stat--central .pop-stat-num { color: #0d652d; }
+  .pop-stat--west { background: #fef7e0; border-color: #f9c27a; }
+  .pop-stat--west .pop-stat-num { color: #b06000; }
+  .pop-stat--unconfirmed { background: #f1f3f4; border-color: #dadce0; }
+  .pop-stat--unconfirmed .pop-stat-num { color: #5f6368; }
+
+  /* ===== 日志区 ===== */
+  .pop-logs {
+    margin: 6px 12px 0;
+    border: 1px solid #e4e8ee;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .pop-logs-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    background: #f6f8fa;
+    border-bottom: 1px solid #e4e8ee;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .pop-logs-count { font-weight: 400; color: #8c959f; font-size: 11px; }
+  .pop-log-list { max-height: 240px; overflow-y: auto; }
+  .pop-log-item { padding: 6px 10px; border-bottom: 1px solid #f0f2f5; line-height: 1.5; }
+  .pop-log-item:last-child { border-bottom: none; }
+  .pop-log-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .pop-log-no {
+    font-family: Consolas, "Courier New", monospace;
+    font-weight: 600;
+    font-size: 12px;
+    color: #1f2328;
+    letter-spacing: 0.2px;
+  }
+  .pop-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 18px;
+    padding: 0 6px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+  .pop-badge--east { color: #0b57d0; background: #e8f0fe; border-color: #a8c7fa; }
+  .pop-badge--central { color: #0d652d; background: #e6f4ea; border-color: #a8dab5; }
+  .pop-badge--west { color: #b06000; background: #fef7e0; border-color: #f9c27a; }
+  .pop-badge--unconfirmed { color: #5f6368; background: #f1f3f4; border-color: #dadce0; }
+  .pop-log-mid { margin-top: 2px; font-size: 12px; color: #57606a; word-break: break-all; }
+  .pop-empty { padding: 18px 10px; text-align: center; color: #8c959f; font-size: 12px; }
+
+  /* ===== 底部说明 ===== */
+  .pop-foot {
+    padding: 8px 12px 10px;
+    text-align: center;
+    font-size: 11px;
+    color: #8c959f;
+  }
+</style>
+</head>
+<body>
+
+<header class="pop-head">
+  <div class="pop-logo">US</div>
+  <div>
+    <div class="pop-title">TikTok 美国订单 · 区域标注</div>
+    <div class="pop-sub">只读标注 · 不修改任何订单数据</div>
+  </div>
+</header>
+
+<div id="notice" class="pop-notice" hidden></div>
+
+<section class="pop-actions">
+  <button id="btnScan" class="pop-btn" type="button">立即扫描标注</button>
+  <label class="pop-switch" title="开启后监听页面变化，自动标注可见的 TikTok 美国订单（默认关闭）">
+    <input type="checkbox" id="chkAuto">
+    <span class="pop-switch-track"><span class="pop-switch-thumb"></span></span>
+    <span class="pop-switch-label">自动标注 <em id="autoState">关</em></span>
+  </label>
+</section>
+
+<section class="pop-stats" aria-label="统计">
+  <div class="pop-stat pop-stat--total">
+    <span class="pop-stat-num" id="statTotal">0</span>
+    <span class="pop-stat-lbl">匹配总数</span>
+  </div>
+  <div class="pop-stat pop-stat--east">
+    <span class="pop-stat-num" id="statEast">0</span>
+    <span class="pop-stat-lbl">美东</span>
+  </div>
+  <div class="pop-stat pop-stat--central">
+    <span class="pop-stat-num" id="statCentral">0</span>
+    <span class="pop-stat-lbl">美中</span>
+  </div>
+  <div class="pop-stat pop-stat--west">
+    <span class="pop-stat-num" id="statWest">0</span>
+    <span class="pop-stat-lbl">美西</span>
+  </div>
+  <div class="pop-stat pop-stat--unconfirmed">
+    <span class="pop-stat-num" id="statUnconfirmed">0</span>
+    <span class="pop-stat-lbl">待确认</span>
+  </div>
+</section>
+
+<section class="pop-logs">
+  <div class="pop-logs-head">
+    <span>最近日志</span>
+    <span class="pop-logs-count" id="logCount"></span>
+  </div>
+  <div id="logList" class="pop-log-list"></div>
+</section>
+
+<footer class="pop-foot">颜色：美东=蓝 · 美中=绿 · 美西=橙 · 待确认=灰（悬停标签可看判定依据）</footer>
+
+<script src="popup.js"></script>
+</body>
+</html>

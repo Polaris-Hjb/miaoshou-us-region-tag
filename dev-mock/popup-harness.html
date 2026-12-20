@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>popup 本地预览（仅开发验证）</title>
+<style>
+  html { background: #eef1f5; }
+  body { margin: 12px auto !important; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15); }
+</style>
+</head>
+<body>
+<script>
+/**
+ * 仅本地预览 popup 用：提供最小 chrome API 兼容层 + 一份示例快照，然后加载 ../popup/popup.html 的结构/样式与 popup.js。
+ * 不参与扩展打包，也不影响真实 popup 逻辑。
+ */
+(function () {
+  var snapshot = {
+    ok: true,
+    isTargetPage: true,
+    autoEnabled: false,
+    stats: { total: 18, east: 4, central: 6, west: 6, unconfirmed: 2 },
+    logs: [
+      { time: '23:20:05', packageNo: 'MS20261220181817100', stateRaw: 'Pennsylvania', stateAbbr: 'PA', zip: '16105', region: 'east', regionLabel: '美东', basisLabel: '按州', reason: '州命中三仓州表' },
+      { time: '23:20:05', packageNo: 'MS20261220174141026', stateRaw: 'Nevada', stateAbbr: 'NV', zip: '89701', region: 'west', regionLabel: '美西', basisLabel: '按州', reason: '州命中三仓州表' },
+      { time: '23:20:05', packageNo: 'MS20261220061303033', stateRaw: 'South Dakota', stateAbbr: 'SD', zip: '57064', region: 'central', regionLabel: '美中', basisLabel: '按州', reason: '州命中三仓州表' },
+      { time: '23:20:05', packageNo: 'MS20261220103518109', stateRaw: 'California', stateAbbr: 'CA', zip: '16105', region: 'west', regionLabel: '美西', basisLabel: '按州', reason: '州命中美西；邮编段指向美东，以州为准' },
+      { time: '23:20:05', packageNo: 'MS20261220102703081', stateRaw: 'Atlantis', stateAbbr: null, zip: '43526', region: 'central', regionLabel: '美中', basisLabel: '按邮编', reason: '州未识别，按邮编兜底' },
+      { time: '23:20:05', packageNo: 'MS20261220093613137', stateRaw: 'Ontario', stateAbbr: null, zip: null, region: 'unconfirmed', regionLabel: '待确认', basisLabel: '无依据', reason: '州未识别，且邮编无效' },
+      { time: '23:20:05', packageNo: 'MS20261220090712045', stateRaw: '—', stateAbbr: null, zip: null, region: 'unconfirmed', regionLabel: '待确认', basisLabel: '无依据', reason: '缺少州和邮编' }
+    ]
+  };
+  var store = { mstAutoAnnotate: false };
+
+  window.chrome = {
+    runtime: { lastError: undefined },
+    tabs: {
+      query: function (q, cb) { setTimeout(function () { cb([{ id: 1 }]); }, 0); },
+      sendMessage: function (id, msg, cb) {
+        snapshot.autoEnabled = !!store.mstAutoAnnotate;
+        setTimeout(function () { cb(JSON.parse(JSON.stringify(snapshot))); }, 30);
+      }
+    },
+    storage: {
+      local: {
+        get: function (keys, cb) {
+          var out = {};
+          keys.forEach(function (k) { if (k in store) out[k] = store[k]; });
+          setTimeout(function () { cb(out); }, 0);
+        },
+        set: function (obj, cb) {
+          Object.keys(obj).forEach(function (k) { store[k] = obj[k]; });
+          snapshot.autoEnabled = !!store.mstAutoAnnotate;
+          if (cb) cb();
+        }
+      }
+    }
+  };
+
+  fetch('../popup/popup.html').then(function (r) { return r.text(); }).then(function (html) {
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    doc.querySelectorAll('style').forEach(function (s) { document.head.appendChild(s); });
+    var content = doc.body.cloneNode(true);
+    content.querySelectorAll('script').forEach(function (s) { s.remove(); });
+    document.body.innerHTML = content.innerHTML;
+    var sc = document.createElement('script');
+    sc.src = '../popup/popup.js';
+    document.body.appendChild(sc);
+  });
+})();
+</script>
+</body>
+</html>
