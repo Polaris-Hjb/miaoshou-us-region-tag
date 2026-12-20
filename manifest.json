@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "妙手 ERP · TikTok 美国订单区域标注",
+  "version": "1.0.0",
+  "description": "在妙手 ERP 订单处理页按收件州/邮编只读标注美东/美中/美西/待确认，不修改任何订单数据。",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": ["activeTab", "storage", "scripting"],
+  "host_permissions": ["https://erp.91miaoshou.com/*"],
+  "action": {
+    "default_title": "妙手美国订单区域标注",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://erp.91miaoshou.com/*"],
+      "js": ["content/rules.js", "content/content.js"],
+      "css": ["content/annotate.css"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}
