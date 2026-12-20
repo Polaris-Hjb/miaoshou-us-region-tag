@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>本地模拟订单页 · 区域标注验证</title>
+<style>
+  /* ===== 模拟真实订单页的关键布局（与实测 DOM / 计算样式一致，仅供 dev-mock 使用） ===== */
+  body { margin: 0; font-family: "Microsoft YaHei", Arial, sans-serif; font-size: 13px; color: #303030; background: #f2f4f7; }
+  .mock-bar { position: sticky; top: 0; z-index: 10; background: #fff8e1; border-bottom: 1px solid #f0d58c; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
+  .mock-bar button { font-size: 12px; padding: 3px 8px; cursor: pointer; }
+  .mock-bar .grow { flex: 1; }
+  .mock-wrap { display: flex; gap: 10px; padding: 10px; align-items: flex-start; }
+  .mock-table-area { flex: 1; min-width: 0; }
+
+  .basic-layout-app-main-container { height: 520px; overflow: auto; border: 1px solid #dcdfe6; background: #fff; }
+  .package-virtual-table { display: block; width: 100%; }
+  .package-virtual-table__row-wrapper { display: block; border-bottom: 1px solid #ebeef5; }
+  .package-virtual-table__row-header, .package-virtual-table__row-footer { display: block; height: 0; }
+  .package-virtual-table__row-container { display: flex; align-items: stretch; }
+  .package-virtual-table__row-cell { box-sizing: border-box; padding: 8px 12px; border-right: 1px solid #f2f2f2; overflow: visible; }
+  .cell-goods { width: 280px; }
+  .cell-platform { width: 130px; }
+  .cell-receiver { width: 175px; padding: 8px 12px; } /* 内宽 151px，与真实页面一致 */
+  .cell-package { flex: 1; min-width: 180px; }
+  .product-name { font-weight: 600; }
+  .muted { color: #909399; margin-top: 4px; }
+
+  /* 收件人列真实结构样式（与实测计算样式一致） */
+  .column-item-receiver { display: block; width: 150px; }
+  .jx-tooltip__trigger { display: block; width: 150px; }
+  .custom-field-wrapper { display: block; width: 150px; overflow: visible; }
+  .column-item-info { display: flex; flex-wrap: nowrap; width: 150px; }
+  .column-item-label { flex: 0 0 auto; width: 58px; white-space: nowrap; font-size: 13px; line-height: 18px; color: #666; }
+  .column-item-label::after { content: "："; }
+  .column-item-value { flex: 0 1 auto; width: 79px; min-width: 0; word-break: break-all; white-space: normal; font-size: 13px; line-height: 18px; color: #303030; }
+  .modify-btn { margin-top: 6px; font-size: 12px; }
+
+  .mock-side { width: 330px; flex: 0 0 auto; background: #fff; border: 1px solid #dcdfe6; padding: 8px 10px; }
+  .mock-side h3 { margin: 0 0 6px; font-size: 13px; }
+  #snapOut { margin: 0; white-space: pre-wrap; word-break: break-all; font-size: 11px; line-height: 1.5; max-height: 600px; overflow: auto; }
+</style>
+</head>
+<body>
+
+<div class="mock-bar">
+  <strong>本地模拟页</strong>
+  <span>（仅开发验证用，不随扩展加载）</span>
+  <button id="btnScan">立即扫描（MST_SCAN）</button>
+  <button id="btnPrev">上一页</button>
+  <span id="pageInfo"></span>
+  <button id="btnNext">下一页</button>
+  <button id="btnRecycle">复用首行→Nevada/89701</button>
+  <button id="btnMakeShopee">首行改为非TikTok</button>
+  <button id="btnClearRows">清空行</button>
+  <button id="btnRestore">恢复当前页</button>
+  <label><input type="checkbox" id="chkAutoMock"> 自动标注（写 storage）</label>
+</div>
+
+<div class="mock-wrap">
+  <div class="mock-table-area">
+    <div class="basic-layout-app-main-container">
+      <div class="J_packageList">
+        <div class="package-virtual-table is-border is-sticky" id="vtable"></div>
+      </div>
+    </div>
+  </div>
+  <div class="mock-side">
+    <h3>快照（模拟 popup 数据源）</h3>
+    <pre id="snapOut"></pre>
+  </div>
+</div>
+
+<script>
+// ===== 仅用于本地模拟的 chrome API 兼容层（真实扩展环境不需要）=====
+(function () {
+  var store = {};
+  var changeListeners = [];
+  var messageListeners = [];
+  window.chrome = {
+    runtime: {
+      id: 'mock-extension',
+      onMessage: { addListener: function (fn) { messageListeners.push(fn); } }
+    },
+    storage: {
+      local: {
+        get: function (keys, cb) {
+          var out = {};
+          (Array.isArray(keys) ? keys : [keys]).forEach(function (k) { if (k in store) out[k] = store[k]; });
+          if (cb) cb(out);
+        },
+        set: function (obj, cb) {
+          var changes = {};
+          Object.keys(obj).forEach(function (k) {
+            changes[k] = { oldValue: store[k], newValue: obj[k] };
+            store[k] = obj[k];
+          });
+          if (cb) cb();
+          changeListeners.forEach(function (fn) { fn(changes, 'local'); });
+        }
+      },
+      onChanged: { addListener: function (fn) { changeListeners.push(fn); } }
+    }
+  };
+  window.__mockSendMessage = function (msg) {
+    var resp = null;
+    messageListeners.forEach(function (fn) { fn(msg, {}, function (r) { resp = r; }); });
+    return resp;
+  };
+})();
+</script>
+
+<!-- 与真实扩展相同的加载顺序：rules.js → content.js → annotate.css -->
+<link rel="stylesheet" href="../content/annotate.css">
+<script src="../content/rules.js"></script>
+<script>
+  // 仅本地模拟页：mock 页路径不是真实订单页，临时放宽目标页路径前缀，让 content.js 的 isTargetPage() 通过
+  MST_RULES.CONFIG.TARGET_PAGE.pathPrefix = '/dev-mock/';
+</script>
+<script src="../content/content.js"></script>
+
+<script>
+(function () {
+  'use strict';
+
+  // ===== 模拟数据：覆盖验收样本、真实页样本、州冲突、邮编兜底、待确认、非 TikTok、非美国、商品标题干扰 =====
+  var PAGES = [
+    [
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'Pennsylvania / 16105', name: 'B****** C****', packageNo: 'MS20261220181817100', product: 'T-Shirt', amount: 'USD 7.65' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'Nevada / 89701', name: 'S**** H***', packageNo: 'MS20261220174141026', product: 'Hoodie', amount: 'USD 6.33' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'Georgia / 30011', name: 'T*** L********', packageNo: 'MS20261220165647075', product: 'Cap', amount: 'USD 10.13' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'California / 90069', name: 'K*** C*****', packageNo: 'MS20261220142852085', product: 'Shorts', amount: 'USD 6.33' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'Ohio / 43526', name: 's***** m******', packageNo: 'MS20261220124209042', product: 'Socks', amount: 'USD 6.33' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'California / 93215', name: 'C*** R****', packageNo: 'MS20261220112046059', product: 'Jacket', amount: 'USD 10.66' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'Louisiana / 70112', name: 'M*** L***', packageNo: 'MS20261220111653092', product: 'Tee', amount: 'USD 5.00' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'Texas / 75001-1234', name: 'D*** W***', packageNo: 'MS20261220110606019', product: 'Tee', amount: 'USD 5.00' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'California / 16105', name: 'ZIP与州冲突', packageNo: 'MS20261220103518109', product: '冲突样本', amount: 'USD 5.00' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'Atlantis / 43526', name: '未知州邮编兜底', packageNo: 'MS20261220102703081', product: '兜底样本', amount: 'USD 5.00' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'Ontario / M5V 2T6', name: '非美国州样本', packageNo: 'MS20261220093613137', product: '待确认样本', amount: 'USD 5.00' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: '', name: '缺州缺邮编', packageNo: 'MS20261220090712045', product: '空字段样本', amount: 'USD 5.00' },
+      { platform: '[TikTok本土-美国]', country: '加拿大', stateZip: 'Ontario / K1A 0B1', name: '非美国订单', packageNo: 'MS20261220090625090', product: '不应标注（加拿大）', amount: 'USD 5.00' },
+      { platform: '[Shopee本土-美国]', country: '美国', stateZip: 'Pennsylvania / 16105', name: '非TikTok平台', packageNo: 'MS20261220081833110', product: 'TikTok Expedited Shipping', amount: 'USD 5.00' },
+      { platform: null, platformFallback: true, country: '美国', stateZip: 'Washington / 98101', name: '无platform-item回退行文本', packageNo: 'MS20261220071639123', product: 'TikTok 回退样本', amount: 'USD 5.00' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'Washington, D.C. / 20001', name: 'DC样本', packageNo: 'MS20261220070958033', product: 'Tee', amount: 'USD 5.00' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'Maryland / 21797', name: 'A*** B***', packageNo: 'MS20261220061428016', product: 'Tee', amount: 'USD 5.00' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'South Dakota / 57064', name: 'C*** D***', packageNo: 'MS20261220061303033', product: 'Tee', amount: 'USD 5.00' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'New Mexico / 88130', name: 'E*** F***', packageNo: 'MS20261220054649073', product: 'Tee', amount: 'USD 5.00' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'Illinois / 60614', name: 'G*** H***', packageNo: 'MS20261220040844026', product: 'Tee', amount: 'USD 5.00' }
+    ],
+    [
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'Michigan / 48381', name: 'P2-1', packageNo: 'MS20261221090000001', product: 'Tee', amount: 'USD 5.00' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'Massachusetts / 02568', name: 'P2-2', packageNo: 'MS20261221090000002', product: 'Tee', amount: 'USD 5.00' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'Nevada / 89135', name: 'P2-3', packageNo: 'MS20261221090000003', product: 'Tee', amount: 'USD 5.00' },
+      { platform: '[TikTok本土-美国]', country: '美国', stateZip: 'Narnia / 1234', name: 'P2-4', packageNo: 'MS20261221090000004', product: '待确认', amount: 'USD 5.00' },
+      { platform: '[TikTok本土-美国]', country: '英国', stateZip: 'London / SW1A 1AA', name: 'P2-5', packageNo: 'MS20261221090000005', product: '英国订单', amount: 'USD 5.00' },
+      { platform: '[Temu本土-美国]', country: '美国', stateZip: 'Ohio / 43526', name: 'P2-6', packageNo: 'MS20261221090000006', product: 'Temu订单', amount: 'USD 5.00' }
+    ]
+  ];
+
+  var pageIndex = 0;
+  var vtable = document.getElementById('vtable');
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function field(label, value) {
+    return '<div class="custom-field-wrapper"><div class="column-item-info">' +
+      '<span class="column-item-label">' + label + '</span>' +
+      '<span class="column-item-value">' + esc(value) + '</span>' +
+      '</div></div>';
+  }
+
+  function rowHtml(r, idx) {
+    var platformHtml = r.platform == null ? '' : '<span class="platform-item">' + esc(r.platform) + '</span>';
+    return '<div class="package-virtual-table__row-wrapper" data-row-idx="' + idx + '">' +
+      '<div class="package-virtual-table__row-header"></div>' +
+      '<div class="package-virtual-table__row-container">' +
+        '<div class="package-virtual-table__row-cell cell-goods"><div class="product-name">' + esc(r.product) + '</div><div class="muted">规格：Default</div></div>' +
+        '<div class="package-virtual-table__row-cell cell-platform">' + platformHtml + '</div>' +
+        '<div class="package-virtual-table__row-cell cell-receiver">' +
+          '<div class="column-item-receiver"><div class="jx-tooltip__trigger">' +
+            field('收件地区', r.country) +
+            field('姓名', r.name) +
+            field('省州/邮编', r.stateZip) +
+            field('买家留言', '') +
+          '</div>' +
+          '<div class="column-item-info"><button type="button" class="jx-button modify-btn" disabled>编辑</button></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="package-virtual-table__row-cell cell-package"><div>包裹号：' + esc(r.packageNo || '—') + '</div><div class="muted">' + esc(r.amount || 'USD 0.00') + '</div></div>' +
+      '</div>' +
+      '<div class="package-virtual-table__row-footer"></div>' +
+    '</div>';
+  }
+
+  function renderPage() {
+    var rows = PAGES[pageIndex] || [];
+    vtable.innerHTML = rows.map(rowHtml).join('');
+    document.getElementById('pageInfo').textContent = ' 第 ' + (pageIndex + 1) + ' / ' + PAGES.length + ' 页（' + rows.length + ' 行） ';
+    refreshSnap();
+  }
+
+  function refreshSnap() {
+    var snap = window.__mockSendMessage({ type: 'MST_GET_STATE' });
+    var lines = [];
+    if (snap && snap.ok) {
+      lines.push('isTargetPage: ' + snap.isTargetPage + '  autoEnabled: ' + snap.autoEnabled);
+      lines.push('stats: ' + JSON.stringify(snap.stats));
+      lines.push('logs(' + snap.logs.length + '):');
+      snap.logs.forEach(function (l) {
+        lines.push('  ' + l.time + ' ' + l.packageNo + ' | ' + l.stateRaw + (l.stateAbbr ? '(' + l.stateAbbr + ')' : '') + ' | ' + (l.zip || '—') + ' | ' + l.regionLabel + ' | ' + l.basisLabel + ' | ' + l.reason);
+      });
+    } else {
+      lines.push('无快照（content.js 未加载？）');
+    }
+    document.getElementById('snapOut').textContent = lines.join('\n');
+  }
+
+  document.getElementById('btnScan').addEventListener('click', function () {
+    window.__mockSendMessage({ type: 'MST_SCAN' });
+    refreshSnap();
+  });
+  document.getElementById('btnPrev').addEventListener('click', function () {
+    if (pageIndex > 0) { pageIndex--; renderPage(); }
+  });
+  document.getElementById('btnNext').addEventListener('click', function () {
+    if (pageIndex < PAGES.length - 1) { pageIndex++; renderPage(); }
+  });
+  document.getElementById('btnClearRows').addEventListener('click', function () {
+    vtable.innerHTML = '';
+    refreshSnap();
+  });
+  document.getElementById('btnRestore').addEventListener('click', renderPage);
+  document.getElementById('btnRecycle').addEventListener('click', function () {
+    // 模拟虚拟表格复用行节点：不替换 DOM 节点，只改行内文本（签名应变化 → 标签重标）
+    var row = vtable.querySelector('.package-virtual-table__row-wrapper');
+    if (!row) return;
+    var values = row.querySelectorAll('.column-item-receiver .column-item-value');
+    // 第 3 个字段是「省州/邮编」
+    var wrapped = row.querySelectorAll('.column-item-receiver .custom-field-wrapper');
+    for (var i = 0; i < wrapped.length; i++) {
+      var lbl = wrapped[i].querySelector('.column-item-label');
+      if (lbl && lbl.textContent.indexOf('省州') !== -1) {
+        wrapped[i].querySelector('.column-item-value').textContent = 'Nevada / 89701';
+      }
+    }
+    var cells = row.querySelectorAll('.cell-package div');
+    if (cells[0]) cells[0].textContent = '包裹号：MS20261221999999999';
+    refreshSnap();
+  });
+  document.getElementById('btnMakeShopee').addEventListener('click', function () {
+    var row = vtable.querySelector('.package-virtual-table__row-wrapper');
+    if (!row) return;
+    var p = row.querySelector('.platform-item');
+    if (p) p.textContent = '[Shopee本土-美国]';
+    refreshSnap();
+  });
+  document.getElementById('chkAutoMock').addEventListener('change', function (e) {
+    chrome.storage.local.set({ mstAutoAnnotate: !!e.target.checked });
+    refreshSnap();
+  });
+
+  window.__mockRenderPage = renderPage;
+  window.__mockRefreshSnap = refreshSnap;
+  window.__mockPages = PAGES;
+
+  // 初始：先渲染页面，再把模拟开关状态同步给复选框
+  renderPage();
+  chrome.storage.local.get(['mstAutoAnnotate'], function (res) {
+    document.getElementById('chkAutoMock').checked = !!(res && res.mstAutoAnnotate);
+  });
+  setInterval(refreshSnap, 500);
+})();
+</script>
+</body>
+</html>
